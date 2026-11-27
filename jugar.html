@@ -616,7 +616,7 @@
   <!-- Encabezado -->
   <header>
     <img src="logo_coosajo.png" alt="COOSAJO es MICOOPE" style="max-width: 250px; width: 80%; height: auto; margin-bottom: 10px; filter: drop-shadow(0 2px 12px rgba(0, 230, 38, 0.5));">
-    <div class="brand-title">🎲 LANZA EL DADO Y ESCANEA EL QR 🎲</div>
+    <div class="brand-title">🎲 EQUIPO 2 CONVIVENCIA • ESCANEA EL QR 🎲</div>
     <h1 class="main-heading">DESCUBRE TU SUERTE</h1>
     <p class="sub-heading">El dado rodará en pantalla y revelará tu sorpresa</p>
   </header>
@@ -687,9 +687,9 @@
       return id;
     }
 
-    // --- SINCRONIZACIÓN EN TIEMPO REAL (CELULAR -> PANTALLA TV) ---
-    const canalLocal = new BroadcastChannel('dinamica_sorteo_channel');
-    const CLOUD_SYNC_URL = 'https://ntfy.sh/coosajo_dado_live_sync_2026';
+    // --- SINCRONIZACIÓN EN TIEMPO REAL (CELULAR -> PANTALLA TV - EQUIPO 2) ---
+    const canalLocal = new BroadcastChannel('dinamica_sorteo_channel_eq2');
+    const CLOUD_SYNC_URL = 'https://ntfy.sh/coosajo_dado_live_sync_2026_eq2';
 
     canalLocal.onmessage = (event) => {
       const data = event.data;

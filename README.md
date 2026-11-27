@@ -1,6 +1,17 @@
-# 🎲 Dinámica Interactiva del Dado COOSAJO es MICOOPE
+# 🎲 Dinámica Interactiva del Dado COOSAJO es MICOOPE - EQUIPO 2 CONVIVENCIA
 
-Sistema integral para eventos y dinámicas con dado físico de 6 caras, sincronización en vivo y pantalla de televisión.
+Sistema integral independiente para el **Equipo 2 Convivencia** con dado físico de 6 caras, sincronización en vivo y pantalla de televisión.
+
+---
+
+## 🌐 Enlaces en Vivo (GitHub Pages)
+
+* 🖥️ **Visor / Monitor TV (Equipo 2):**  
+  [https://coosajoesmicoope-tech.github.io/dinamica-qr-equipo-2-convivencia/](https://coosajoesmicoope-tech.github.io/dinamica-qr-equipo-2-convivencia/)
+* 📱 **Juego Celular / QR Target (Equipo 2):**  
+  [https://coosajoesmicoope-tech.github.io/dinamica-qr-equipo-2-convivencia/jugar.html](https://coosajoesmicoope-tech.github.io/dinamica-qr-equipo-2-convivencia/jugar.html)
+* ⚙️ **Panel de Control Admin (Equipo 2):**  
+  [https://coosajoesmicoope-tech.github.io/dinamica-qr-equipo-2-convivencia/admin.html](https://coosajoesmicoope-tech.github.io/dinamica-qr-equipo-2-convivencia/admin.html)
 
 ---
 
@@ -14,27 +25,6 @@ Sistema integral para eventos y dinámicas con dado físico de 6 caras, sincroni
 
 ---
 
-## 🚀 Cómo Iniciar y Usar
-
-### 1. Servidor Local en Vivo (Para eventos con Wi-Fi)
-Haz doble clic en:
-👉 **[`iniciar_pantalla.command`](file:///Users/sjejacome/Library/CloudStorage/OneDrive-CooperativadeAhorroyCreditoIntegralSanJose/Documentos/dinamica-dado-qr/iniciar_pantalla.command)**
-
-Se iniciará el servidor local y te mostrará:
-* 🖥️ **Monitor (TV):** `http://localhost:5050/` (o `index.html`)
-* 📱 **Móvil (Participantes):** `http://<TU_IP>:5050/jugar`
-* ⚙️ **Admin (Resetear):** `http://localhost:5050/admin`
-
----
-
-### 2. Uso Directo en tu Mac (Sin servidor, sincronización local)
-Puedes abrir directamente en pestañas de tu navegador:
-1. 🖥️ **[Abrir Monitor (index.html)](file:///Users/sjejacome/Library/CloudStorage/OneDrive-CooperativadeAhorroyCreditoIntegralSanJose/Documentos/dinamica-dado-qr/index.html)**
-2. 📱 **[Abrir Juego Móvil (jugar.html)](file:///Users/sjejacome/Library/CloudStorage/OneDrive-CooperativadeAhorroyCreditoIntegralSanJose/Documentos/dinamica-dado-qr/jugar.html)**
-3. ⚙️ **[Abrir Panel Admin (admin.html)](file:///Users/sjejacome/Library/CloudStorage/OneDrive-CooperativadeAhorroyCreditoIntegralSanJose/Documentos/dinamica-dado-qr/admin.html)**
-
----
-
 ## 🖨️ Plantilla Imprimible del Dado de 6 Caras
 
-* **[`plantilla_imprimible_dado_6_caras.png`](file:///Users/sjejacome/Library/CloudStorage/OneDrive-CooperativadeAhorroyCreditoIntegralSanJose/Documentos/dinamica-dado-qr/codigos_qr_generados/plantilla_imprimible_dado_6_caras.png)**: Hoja de 300 DPI lista para imprimir en tamaño carta/A4, recortar los 6 cuadrados y pegarlos en las 6 caras del dado físico.
+* **[`plantilla_imprimible_dado_6_caras.png`](file:///Users/sjejacome/Library/CloudStorage/OneDrive-CooperativadeAhorroyCreditoIntegralSanJose/Documentos/dinamica-qr-equipo-2-convivencia/codigos_qr_generados/plantilla_imprimible_dado_6_caras.png)**: Hoja de 300 DPI lista para imprimir en tamaño carta/A4, recortar los 6 cuadrados y pegarlos en las 6 caras del dado físico del Equipo 2.

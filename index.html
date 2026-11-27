@@ -482,7 +482,7 @@
     <div style="display: flex; align-items: center; gap: 20px;">
       <img src="logo_coosajo.png" alt="COOSAJO es MICOOPE" style="max-height: 65px; width: auto; filter: drop-shadow(0 4px 15px rgba(0, 230, 38, 0.5));">
       <div class="brand-group">
-        <h2>DINÁMICA DEL DADO EN VIVO</h2>
+        <h2>DINÁMICA DEL DADO EN VIVO • EQUIPO 2 CONVIVENCIA</h2>
         <h1>GRAN SORTEO INTERACTIVO</h1>
       </div>
     </div>
@@ -660,7 +660,7 @@
 
     // --- ESTADO Y DEDUPLICACIÓN DE EVENTOS ---
     const tiradasProcesadas = new Set();
-    const canalLocal = new BroadcastChannel('dinamica_sorteo_channel');
+    const canalLocal = new BroadcastChannel('dinamica_sorteo_channel_eq2');
     
     let tvStats = {
       personas_unicas: parseInt(localStorage.getItem('tv_personas_unicas') || '0'),
@@ -717,8 +717,8 @@
       procesarMensajeVisor(event.data);
     };
 
-    // --- CONEXIÓN EN TIEMPO REAL NUBE (CELULAR LTE -> PANTALLA TV) ---
-    const CLOUD_STREAM_URL = 'https://ntfy.sh/coosajo_dado_live_sync_2026/sse';
+    // --- CONEXIÓN EN TIEMPO REAL NUBE (CELULAR LTE -> PANTALLA TV - EQUIPO 2) ---
+    const CLOUD_STREAM_URL = 'https://ntfy.sh/coosajo_dado_live_sync_2026_eq2/sse';
     let cloudSourceVisor = null;
 
     function conectarSincronizacionNube() {

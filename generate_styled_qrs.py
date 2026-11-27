@@ -183,7 +183,7 @@ def main():
     os.makedirs(assets_dir, exist_ok=True)
 
     logo_img = get_cropped_logo(base_dir)
-    url_juego = "https://coosajoesmicoope-tech.github.io/dinamica-dado-qr/jugar.html"
+    url_juego = "https://coosajoesmicoope-tech.github.io/dinamica-qr-equipo-2-convivencia/jugar.html"
 
     print("--- Generando Códigos QR Verificados y Scannables ---")
 
