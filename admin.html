@@ -327,6 +327,18 @@
     .badge-promocional { background: rgba(0, 230, 38, 0.2); color: var(--green-neon); border: 1px solid var(--green-neon); }
     .badge-gracias { background: rgba(0, 110, 255, 0.2); color: #bed2f0; border: 1px solid #4a80e0; }
 
+    .device-summary {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      color: #8fa5c7;
+      font-size: 0.8rem;
+    }
+    .device-summary strong { color: var(--green-neon); }
+    .device-id { color: #d8e4ff; font-family: monospace; font-size: 0.78rem; }
+
     /* NOTIFICACIÓN TOAST */
     .toast {
       position: fixed;
@@ -422,25 +434,25 @@
       <div class="slider-group">
         <div class="slider-header">
           <span>Gracias por Participar</span>
-          <span style="color: var(--green-neon);" id="lbl-prob-gracias">75%</span>
+          <span style="color: var(--green-neon);" id="lbl-prob-gracias">1%</span>
         </div>
-        <input type="range" id="range-gracias" min="10" max="95" value="75" oninput="ajustarProbabilidad('gracias')">
+        <input type="range" id="range-gracias" min="1" max="95" value="1" oninput="ajustarProbabilidad('gracias')">
       </div>
 
       <div class="slider-group">
         <div class="slider-header">
           <span>Promocional</span>
-          <span style="color: var(--cyan);" id="lbl-prob-promocional">18%</span>
+          <span style="color: var(--cyan);" id="lbl-prob-promocional">74%</span>
         </div>
-        <input type="range" id="range-promocional" min="1" max="50" value="18" oninput="ajustarProbabilidad('promocional')">
+        <input type="range" id="range-promocional" min="1" max="98" value="74" oninput="ajustarProbabilidad('promocional')">
       </div>
 
       <div class="slider-group">
         <div class="slider-header">
           <span>Premio Mayor</span>
-          <span style="color: var(--gold);" id="lbl-prob-premio">7%</span>
+          <span style="color: var(--gold);" id="lbl-prob-premio">25%</span>
         </div>
-        <input type="range" id="range-premio" min="1" max="40" value="7" oninput="ajustarProbabilidad('premio')">
+        <input type="range" id="range-premio" min="1" max="98" value="25" oninput="ajustarProbabilidad('premio')">
       </div>
 
       <div class="toggle-group">
@@ -448,7 +460,7 @@
           <div style="font-weight: 700; font-size: 0.92rem;">Anti-trampa: Limitar a 1 intento por celular</div>
           <div style="font-size: 0.78rem; color: #8fa5c7;">Evita que recarguen la página tras ver su resultado</div>
         </div>
-        <input type="checkbox" id="check-anti-trampa" style="width: 22px; height: 22px; accent-color: var(--green-neon);" onchange="toggleAntiTrampa()">
+        <input type="checkbox" id="check-anti-trampa" checked style="width: 22px; height: 22px; accent-color: var(--green-neon);" onchange="toggleAntiTrampa()">
       </div>
 
       <!-- Botón para Fijar y Guardar Configuración -->
@@ -458,6 +470,37 @@
         </button>
         <span id="config-status-msg" style="font-size: 0.85rem; color: var(--green-neon); font-weight: 700;"></span>
       </div>
+    </div>
+
+    <!-- DISPOSITIVOS DEL CICLO ACTUAL -->
+    <div class="panel-card">
+      <div class="panel-header">
+        <div class="panel-title">
+          <span>📱</span> Dispositivos del Ciclo Actual
+        </div>
+        <span style="font-size: 0.8rem; color: #8fa5c7;" id="lbl-device-count">0 dispositivos</span>
+      </div>
+      <div class="device-summary">
+        <span>Solo incluye dispositivos desde el último reset.</span>
+        <span>Versión del ciclo: <strong id="lbl-reset-version">Sin sincronizar</strong></span>
+      </div>
+      <table class="history-table">
+        <thead>
+          <tr>
+            <th>Dispositivo</th>
+            <th>Resultado</th>
+            <th>Folio</th>
+            <th>Hora</th>
+          </tr>
+        </thead>
+        <tbody id="devices-tbody">
+          <tr>
+            <td colspan="4" style="text-align: center; color: #7a8fae; padding: 20px;">
+              No hay dispositivos registrados en este ciclo.
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
 
     <!-- HISTORIAL DE ESCANEOS -->
@@ -492,8 +535,13 @@
   <script>
     const canal = new BroadcastChannel('dinamica_sorteo_channel_eq2');
     const CLOUD_SYNC_URL = 'https://ntfy.sh/coosajo_dado_live_sync_2026_eq2';
+    const CLOUD_CONFIG_URL = 'https://ntfy.sh/coosajo_dado_config_2026_eq2';
+    const CONFIG_SCHEMA_VERSION = 'v3_min_gracias_2026';
+    const DEFAULT_PROB = { gracias: 1, promocional: 74, premio: 25 };
 
     let dispositivosAdmin = new Set(JSON.parse(localStorage.getItem('admin_dispositivos_eq2') || '[]'));
+    let detallesDispositivos = JSON.parse(localStorage.getItem('admin_dispositivos_detalle_eq2') || '{}');
+    let resetVersionAdmin = localStorage.getItem('admin_reset_version_eq2') || '';
 
     let stats = {
       personas_unicas: dispositivosAdmin.size,
@@ -503,11 +551,7 @@
       gracias: parseInt(localStorage.getItem('stat_gracias_eq2') || '0')
     };
 
-    let prob = {
-      gracias: 75,
-      promocional: 18,
-      premio: 7
-    };
+    let prob = { ...DEFAULT_PROB };
 
     let historial = JSON.parse(localStorage.getItem('admin_historial_eq2') || '[]');
     const tiradasProcesadasAdmin = new Set();
@@ -540,16 +584,28 @@
       else if (data.resultado === 'PROMOCIONAL') stats.promocional++;
       else stats.gracias++;
 
+      const timestamp = data.timestamp || new Date().toLocaleTimeString();
+      if (data.device_id) {
+        detallesDispositivos[data.device_id] = {
+          device_id: data.device_id,
+          resultado: data.resultado,
+          folio: data.folio,
+          timestamp: timestamp
+        };
+      }
+
       historial.unshift({
         folio: data.folio,
         resultado: data.resultado,
         es_nuevo: esNuevo,
-        timestamp: data.timestamp || new Date().toLocaleTimeString()
+        device_id: data.device_id || 'sin-id',
+        timestamp: timestamp
       });
 
       if (historial.length > 50) historial.pop();
 
       localStorage.setItem('admin_dispositivos_eq2', JSON.stringify([...dispositivosAdmin]));
+      localStorage.setItem('admin_dispositivos_detalle_eq2', JSON.stringify(detallesDispositivos));
       localStorage.setItem('stat_total_lanzamientos_eq2', stats.total_lanzamientos);
       localStorage.setItem('stat_premio_eq2', stats.premio);
       localStorage.setItem('stat_promocional_eq2', stats.promocional);
@@ -636,7 +692,7 @@
         marcarVisorConectado();
         mostrarToast('✅ ¡El Visor TV confirmó el reseteo a 0!');
       } else if (data.tipo === 'RESET_ESTADISTICAS') {
-        ejecutarResetLocal();
+        ejecutarResetLocal(data.reset_version || null);
       }
     }
 
@@ -675,8 +731,24 @@
       canal.postMessage({ tipo: 'ADMIN_PING', timestamp: Date.now() });
     }, 10000);
 
-    // Conectar con servidor si está corriendo en HTTP
-    if (window.location.protocol.startsWith('http')) {
+    function aplicarProbabilidadesUI(nuevaProb) {
+      if (!nuevaProb) return;
+      const g = Math.max(1, Math.min(95, Number(nuevaProb.gracias) || 1));
+      const p = Math.max(1, Math.min(98, Number(nuevaProb.promocional) || 74));
+      const pr = Math.max(1, Math.min(98, Number(nuevaProb.premio) || 25));
+      if (g + p + pr === 100) {
+        prob = { gracias: g, promocional: p, premio: pr };
+      }
+      document.getElementById('range-gracias').value = prob.gracias;
+      document.getElementById('range-promocional').value = prob.promocional;
+      document.getElementById('range-premio').value = prob.premio;
+      document.getElementById('lbl-prob-gracias').textContent = prob.gracias + '%';
+      document.getElementById('lbl-prob-promocional').textContent = prob.promocional + '%';
+      document.getElementById('lbl-prob-premio').textContent = prob.premio + '%';
+    }
+
+    // Conectar con servidor local o nube para hidratar estado y configuración
+    if (window.location.protocol.startsWith('http') && !window.location.host.includes('github.io')) {
       fetch('/api/config')
         .then(r => r.json())
         .then(cfg => {
@@ -686,7 +758,62 @@
             stats.premio = cfg.estadisticas.premio || 0;
             stats.promocional = cfg.estadisticas.promocional || 0;
             stats.gracias = cfg.estadisticas.gracias || 0;
-            renderizarEstadisticas();
+          }
+          if (cfg.probabilidades) {
+            aplicarProbabilidadesUI(cfg.probabilidades);
+            localStorage.setItem('admin_probabilidades_eq2', JSON.stringify(prob));
+            localStorage.setItem('dado_config_schema_version_eq2', CONFIG_SCHEMA_VERSION);
+          }
+          if (cfg.anti_trampa !== undefined) {
+            document.getElementById('check-anti-trampa').checked = Boolean(cfg.anti_trampa);
+            localStorage.setItem('anti_trampa_eq2', Boolean(cfg.anti_trampa));
+          }
+          dispositivosAdmin = new Set((cfg.dispositivos || []).map(item => item.device_id));
+          detallesDispositivos = Object.fromEntries((cfg.dispositivos || []).map(item => [item.device_id, item]));
+          resetVersionAdmin = String(cfg.reset_version || '');
+          localStorage.setItem('admin_dispositivos_eq2', JSON.stringify([...dispositivosAdmin]));
+          localStorage.setItem('admin_dispositivos_detalle_eq2', JSON.stringify(detallesDispositivos));
+          localStorage.setItem('admin_reset_version_eq2', resetVersionAdmin);
+          renderizarEstadisticas();
+        }).catch(() => {});
+    } else {
+      // Sincronizar última configuración y ciclo de reset desde el canal de control en la nube
+      fetch(CLOUD_CONFIG_URL + '/json?poll=1&since=all')
+        .then(r => r.text())
+        .then(texto => {
+          const lineas = texto.trim().split('\n').filter(Boolean);
+          let ultimaProb = null;
+          let ultimoAntiTrampa = null;
+          let ultimoReset = null;
+          for (const linea of lineas) {
+            try {
+              const raw = JSON.parse(linea);
+              if (raw.event === 'message' && raw.message) {
+                const msg = JSON.parse(raw.message);
+                if (msg.tipo === 'UPDATE_CONFIG' && msg.schema_version === CONFIG_SCHEMA_VERSION && msg.prob) {
+                  ultimaProb = msg.prob;
+                  if (msg.anti_trampa !== undefined) ultimoAntiTrampa = Boolean(msg.anti_trampa);
+                } else if (msg.tipo === 'UPDATE_ANTI_TRAMPA' && msg.activo !== undefined) {
+                  ultimoAntiTrampa = Boolean(msg.activo);
+                } else if (msg.tipo === 'RESET_ESTADISTICAS' && (msg.reset_version || msg.timestamp)) {
+                  ultimoReset = String(msg.reset_version || msg.timestamp);
+                }
+              }
+            } catch (e) {}
+          }
+          if (ultimaProb) {
+            aplicarProbabilidadesUI(ultimaProb);
+            localStorage.setItem('admin_probabilidades_eq2', JSON.stringify(prob));
+            localStorage.setItem('dado_config_schema_version_eq2', CONFIG_SCHEMA_VERSION);
+          }
+          if (ultimoAntiTrampa !== null) {
+            document.getElementById('check-anti-trampa').checked = ultimoAntiTrampa;
+            localStorage.setItem('anti_trampa_eq2', ultimoAntiTrampa);
+          }
+          if (ultimoReset && !resetVersionAdmin) {
+            resetVersionAdmin = ultimoReset;
+            localStorage.setItem('admin_reset_version_eq2', resetVersionAdmin);
+            renderizarDispositivos();
           }
         }).catch(() => {});
     }
@@ -703,6 +830,8 @@
       if (elPremio) elPremio.textContent = stats.premio || 0;
       if (elPromocional) elPromocional.textContent = stats.promocional || 0;
       if (elGracias) elGracias.textContent = stats.gracias || 0;
+
+      renderizarDispositivos();
 
       const tbody = document.getElementById('history-tbody');
       const countEl = document.getElementById('lbl-historial-count');
@@ -735,46 +864,107 @@
       }).join('');
     }
 
-    function ejecutarResetLocal() {
+    function renderizarDispositivos() {
+      const tbody = document.getElementById('devices-tbody');
+      const count = document.getElementById('lbl-device-count');
+      const version = document.getElementById('lbl-reset-version');
+      const dispositivos = Object.values(detallesDispositivos);
+
+      if (count) count.textContent = `${dispositivos.length} dispositivo${dispositivos.length === 1 ? '' : 's'}`;
+      if (version) version.textContent = resetVersionAdmin ? `#${resetVersionAdmin.slice(-8)}` : 'Sin sincronizar';
+      if (!tbody) return;
+
+      if (!dispositivos.length) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="4" style="text-align: center; color: #7a8fae; padding: 20px;">
+              Ciclo limpio. No hay dispositivos registrados desde el último reset.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = dispositivos.map(item => {
+        let badgeClass = 'badge-gracias';
+        if (item.resultado === 'PREMIO') badgeClass = 'badge-premio';
+        else if (item.resultado === 'PROMOCIONAL') badgeClass = 'badge-promocional';
+        return `
+          <tr>
+            <td class="device-id" title="${item.device_id}">${item.device_id.slice(-18)}</td>
+            <td><span class="badge-result ${badgeClass}">${item.resultado}</span></td>
+            <td><strong>#${item.folio || '0000'}</strong></td>
+            <td style="color: #8fa5c7;">${item.timestamp || '--:--'}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function ejecutarResetLocal(resetVersion = null) {
       ultimoResetAdmin = Date.now();
       localStorage.setItem('admin_ultimo_reset_eq2', ultimoResetAdmin.toString());
       dispositivosAdmin.clear();
+      detallesDispositivos = {};
       tiradasProcesadasAdmin.clear();
       stats = { personas_unicas: 0, total_lanzamientos: 0, premio: 0, promocional: 0, gracias: 0 };
       historial = [];
 
+      if (resetVersion) {
+        resetVersionAdmin = String(resetVersion);
+        localStorage.setItem('admin_reset_version_eq2', resetVersionAdmin);
+      }
+
       localStorage.setItem('admin_dispositivos_eq2', '[]');
+      localStorage.setItem('admin_dispositivos_detalle_eq2', '{}');
       localStorage.setItem('stat_total_lanzamientos_eq2', '0');
       localStorage.setItem('stat_premio_eq2', '0');
       localStorage.setItem('stat_promocional_eq2', '0');
       localStorage.setItem('stat_gracias_eq2', '0');
       localStorage.setItem('admin_historial_eq2', '[]');
-      localStorage.removeItem('resultado_previo_eq2');
+      localStorage.removeItem('coosajo_resultado_previo_eq2');
 
       renderizarEstadisticas();
     }
 
     // --- RESETEAR CONTEO A CERO ---
-    function confirmarReset() {
-      if (confirm('⚠️ ¿Estás seguro de que deseas reiniciar todos los contadores a CERO?\n\nEsta acción borrará el conteo en este panel y en la pantalla de TV.')) {
-        ejecutarResetLocal();
-
-        // 1. Notificar canal local
-        canal.postMessage({ tipo: 'RESET_ESTADISTICAS' });
-
-        // 2. Notificar en la nube a la pantalla TV (vía internet / LTE)
-        fetch(CLOUD_SYNC_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ tipo: 'RESET_ESTADISTICAS' })
-        }).catch(() => {});
-
-        if (window.location.protocol.startsWith('http') && !window.location.host.includes('github.io')) {
-          fetch('/api/reset', { method: 'POST' }).catch(() => {});
-        }
-
-        mostrarToast('✅ ¡Conteo reseteado exitosamente a 0!');
+    async function confirmarReset() {
+      if (!confirm('⚠️ ¿Estás seguro de que deseas reiniciar todos los contadores a CERO?\n\nEsta acción borrará el conteo y habilitará nuevamente a todos los dispositivos.')) {
+        return;
       }
+
+      let resetVersion = String(Date.now());
+
+      if (window.location.protocol.startsWith('http') && !window.location.host.includes('github.io')) {
+        try {
+          const response = await fetch('/api/reset', { method: 'POST' });
+          const data = await response.json();
+          resetVersion = String(data.reset_version || resetVersion);
+        } catch (e) {}
+      }
+
+      ejecutarResetLocal(resetVersion);
+
+      const payload = {
+        tipo: 'RESET_ESTADISTICAS',
+        reset_version: resetVersion,
+        timestamp: Date.now()
+      };
+      canal.postMessage(payload);
+
+      // Enviar tanto al canal en vivo (TV) como al canal de control (celulares que escaneen después)
+      fetch(CLOUD_SYNC_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).catch(() => {});
+
+      fetch(CLOUD_CONFIG_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).catch(() => {});
+
+      mostrarToast('✅ Conteo y dispositivos reiniciados. ¡Todos pueden volver a jugar!');
     }
 
     function mostrarToast(msg) {
@@ -789,23 +979,31 @@
       const pInput = document.getElementById('range-promocional');
       const prInput = document.getElementById('range-premio');
 
-      let g = parseInt(gInput.value);
-      let p = parseInt(pInput.value);
-      let pr = parseInt(prInput.value);
+      let g = parseInt(gInput.value, 10);
+      let p = parseInt(pInput.value, 10);
+      let pr = parseInt(prInput.value, 10);
 
       if (tipo === 'gracias') {
+        g = Math.max(1, Math.min(95, g));
         const restante = 100 - g;
-        pr = Math.max(1, Math.round(restante * 0.28));
+        const sumaOtros = p + pr;
+        if (sumaOtros > 0) {
+          pr = Math.round(restante * (pr / sumaOtros));
+        } else {
+          pr = Math.round(restante * 0.25);
+        }
+        pr = Math.max(1, Math.min(restante - 1, pr));
         p = restante - pr;
       } else if (tipo === 'premio') {
-        pr = Math.min(pr, 40);
+        pr = Math.max(1, Math.min(98, pr));
         const restante = 100 - pr;
-        p = Math.min(p, restante - 10);
-        g = restante - p;
+        g = Math.max(1, Math.min(g, restante - 1));
+        p = restante - g;
       } else if (tipo === 'promocional') {
+        p = Math.max(1, Math.min(98, p));
         const restante = 100 - p;
-        pr = Math.min(pr, restante - 10);
-        g = restante - pr;
+        g = Math.max(1, Math.min(g, restante - 1));
+        pr = restante - g;
       }
 
       prob.gracias = g;
@@ -821,19 +1019,22 @@
       document.getElementById('lbl-prob-premio').textContent = pr + '%';
 
       // Guardar automáticamente en almacenamiento local
-      localStorage.setItem('admin_probabilidades', JSON.stringify(prob));
+      localStorage.setItem('admin_probabilidades_eq2', JSON.stringify(prob));
+      localStorage.setItem('dado_config_schema_version_eq2', CONFIG_SCHEMA_VERSION);
 
-      canal.postMessage({ tipo: 'UPDATE_CONFIG', prob: prob });
+      canal.postMessage({ tipo: 'UPDATE_CONFIG', schema_version: CONFIG_SCHEMA_VERSION, prob: prob });
     }
 
     function guardarConfiguracionFija() {
       // 1. Guardar permanentemente en localStorage
-      localStorage.setItem('admin_probabilidades', JSON.stringify(prob));
+      localStorage.setItem('admin_probabilidades_eq2', JSON.stringify(prob));
+      localStorage.setItem('dado_config_schema_version_eq2', CONFIG_SCHEMA_VERSION);
       const antiTrampa = document.getElementById('check-anti-trampa').checked;
-      localStorage.setItem('anti_trampa', antiTrampa);
+      localStorage.setItem('anti_trampa_eq2', antiTrampa);
 
       const payload = {
         tipo: 'UPDATE_CONFIG',
+        schema_version: CONFIG_SCHEMA_VERSION,
         prob: prob,
         anti_trampa: antiTrampa,
         timestamp: Date.now()
@@ -842,7 +1043,13 @@
       // 2. Transmitir por canal local
       canal.postMessage(payload);
 
-      // 3. Transmitir por la nube para celulares conectados
+      // 3. Transmitir por la nube (canal de control persistente + canal en vivo)
+      fetch(CLOUD_CONFIG_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).catch(() => {});
+
       fetch(CLOUD_SYNC_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -868,33 +1075,49 @@
     }
 
     function cargarConfiguracionGuardada() {
-      const savedProb = localStorage.getItem('admin_probabilidades');
-      if (savedProb) {
+      const schemaGuardado = localStorage.getItem('dado_config_schema_version_eq2');
+      const savedProb = localStorage.getItem('admin_probabilidades_eq2');
+      if (schemaGuardado === CONFIG_SCHEMA_VERSION && savedProb) {
         try {
           const parsed = JSON.parse(savedProb);
           if (parsed.gracias !== undefined && parsed.promocional !== undefined && parsed.premio !== undefined) {
-            prob = parsed;
+            aplicarProbabilidadesUI(parsed);
           }
         } catch (e) {}
+      } else {
+        // Migrar automáticamente configuraciones viejas (75/18/7, 20/40/40, 20/60/20) al nuevo mínimo de Gracias
+        prob = { ...DEFAULT_PROB };
+        localStorage.setItem('admin_probabilidades_eq2', JSON.stringify(prob));
+        localStorage.setItem('dado_config_schema_version_eq2', CONFIG_SCHEMA_VERSION);
+        aplicarProbabilidadesUI(prob);
       }
 
-      document.getElementById('range-gracias').value = prob.gracias;
-      document.getElementById('range-promocional').value = prob.promocional;
-      document.getElementById('range-premio').value = prob.premio;
-      document.getElementById('lbl-prob-gracias').textContent = prob.gracias + '%';
-      document.getElementById('lbl-prob-promocional').textContent = prob.promocional + '%';
-      document.getElementById('lbl-prob-premio').textContent = prob.premio + '%';
-
-      const savedAntiTrampa = localStorage.getItem('anti_trampa');
+      const savedAntiTrampa = localStorage.getItem('anti_trampa_eq2');
       if (savedAntiTrampa !== null) {
         document.getElementById('check-anti-trampa').checked = (savedAntiTrampa === 'true' || savedAntiTrampa === true);
+      } else {
+        document.getElementById('check-anti-trampa').checked = true;
+        localStorage.setItem('anti_trampa_eq2', 'true');
       }
     }
 
     function toggleAntiTrampa() {
       const val = document.getElementById('check-anti-trampa').checked;
-      localStorage.setItem('anti_trampa', val);
-      canal.postMessage({ tipo: 'UPDATE_ANTI_TRAMPA', activo: val });
+      localStorage.setItem('anti_trampa_eq2', val);
+      const payload = { tipo: 'UPDATE_ANTI_TRAMPA', activo: val, timestamp: Date.now() };
+      canal.postMessage(payload);
+      fetch(CLOUD_CONFIG_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).catch(() => {});
+      if (window.location.protocol.startsWith('http') && !window.location.host.includes('github.io')) {
+        fetch('/api/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ anti_trampa: val })
+        }).catch(() => {});
+      }
       mostrarToast(val ? '🔒 Anti-trampa activado (1 intento)' : '🔓 Modo libre activado');
     }
 

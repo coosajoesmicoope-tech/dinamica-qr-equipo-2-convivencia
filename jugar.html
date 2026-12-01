@@ -687,17 +687,26 @@
       return id;
     }
 
-    // --- SINCRONIZACIÓN EN TIEMPO REAL (CELULAR -> PANTALLA TV - EQUIPO 2) ---
+    // --- SINCRONIZACIÓN EN TIEMPO REAL (CELULAR -> PANTALLA TV) ---
     const canalLocal = new BroadcastChannel('dinamica_sorteo_channel_eq2');
     const CLOUD_SYNC_URL = 'https://ntfy.sh/coosajo_dado_live_sync_2026_eq2';
+    const CLOUD_CONFIG_URL = 'https://ntfy.sh/coosajo_dado_config_2026_eq2';
+    const CONFIG_SCHEMA_VERSION = 'v3_min_gracias_2026';
+    const DEFAULT_PROB = { gracias: 1, promocional: 74, premio: 25 };
 
     canalLocal.onmessage = (event) => {
       const data = event.data;
       if (data.tipo === 'RESET_ESTADISTICAS') {
-        reiniciarPartida();
+        reiniciarPartida(data.reset_version || data.reset_token || null);
       } else if (data.tipo === 'UPDATE_CONFIG' && data.prob) {
-        prob = data.prob;
-        localStorage.setItem('dado_probabilidades', JSON.stringify(data.prob));
+        aplicarProbabilidades(data.prob);
+        if (data.anti_trampa !== undefined) {
+          antiTrampaActivo = Boolean(data.anti_trampa);
+          localStorage.setItem('anti_trampa_eq2', antiTrampaActivo);
+        }
+      } else if (data.tipo === 'UPDATE_ANTI_TRAMPA' && data.activo !== undefined) {
+        antiTrampaActivo = Boolean(data.activo);
+        localStorage.setItem('anti_trampa_eq2', antiTrampaActivo);
       }
     };
 
@@ -754,51 +763,172 @@
     }
 
     // --- ESTADO Y PROBABILIDADES ---
-    let prob = {
-      gracias: 75,
-      promocional: 18,
-      premio: 7
-    };
+    let prob = { ...DEFAULT_PROB };
+    let antiTrampaActivo = localStorage.getItem('anti_trampa_eq2') !== 'false';
+
+    function aplicarProbabilidades(nuevaProb) {
+      if (!nuevaProb) return;
+      const g = Math.max(0, Number(nuevaProb.gracias));
+      const p = Math.max(0, Number(nuevaProb.promocional));
+      const pr = Math.max(0, Number(nuevaProb.premio));
+      if (!Number.isNaN(g) && !Number.isNaN(p) && !Number.isNaN(pr) && (g + p + pr) > 0) {
+        prob = { gracias: g, promocional: p, premio: pr };
+        localStorage.setItem('dado_probabilidades_eq2', JSON.stringify(prob));
+        localStorage.setItem('dado_config_schema_version_eq2', CONFIG_SCHEMA_VERSION);
+      }
+    }
+
     try {
-      const pSaved = localStorage.getItem('dado_probabilidades') || localStorage.getItem('admin_probabilidades');
-      if (pSaved) {
-        const parsed = JSON.parse(pSaved);
-        if (parsed.gracias !== undefined && parsed.promocional !== undefined && parsed.premio !== undefined) {
-          prob = parsed;
-        }
+      const schemaGuardado = localStorage.getItem('dado_config_schema_version_eq2');
+      const pSaved = localStorage.getItem('dado_probabilidades_eq2') || localStorage.getItem('admin_probabilidades_eq2');
+      if (schemaGuardado === CONFIG_SCHEMA_VERSION && pSaved) {
+        aplicarProbabilidades(JSON.parse(pSaved));
+      } else {
+        // Migrar configuraciones antiguas (75/18/7, 20/40/40, 20/60/20) al nuevo mínimo de Gracias
+        localStorage.setItem('dado_probabilidades_eq2', JSON.stringify(prob));
+        localStorage.setItem('dado_config_schema_version_eq2', CONFIG_SCHEMA_VERSION);
       }
     } catch (e) {}
 
     let stats = {
-      gracias: parseInt(localStorage.getItem('stat_gracias') || '0'),
-      promocional: parseInt(localStorage.getItem('stat_promocional') || '0'),
-      premio: parseInt(localStorage.getItem('stat_premio') || '0'),
+      gracias: parseInt(localStorage.getItem('stat_gracias_eq2') || '0'),
+      promocional: parseInt(localStorage.getItem('stat_promocional_eq2') || '0'),
+      premio: parseInt(localStorage.getItem('stat_premio_eq2') || '0'),
     };
 
     let isSpinning = false;
+    let resetVersionActual = localStorage.getItem('coosajo_reset_version_eq2') || null;
+    let cloudConfigSource = null;
+
+    function conectarCanalControlNube() {
+      if (window.location.protocol.startsWith('http') && !window.location.host.includes('github.io')) return;
+      try {
+        if (cloudConfigSource) cloudConfigSource.close();
+        cloudConfigSource = new EventSource(CLOUD_CONFIG_URL + '/sse');
+        cloudConfigSource.onmessage = (e) => {
+          try {
+            const raw = JSON.parse(e.data);
+            if (raw.event === 'message' && raw.message) {
+              const data = JSON.parse(raw.message);
+              if (data.tipo === 'RESET_ESTADISTICAS') {
+                reiniciarPartida(data.reset_version || data.timestamp || null);
+              } else if (data.tipo === 'UPDATE_CONFIG' && data.schema_version === CONFIG_SCHEMA_VERSION && data.prob) {
+                aplicarProbabilidades(data.prob);
+                if (data.anti_trampa !== undefined) {
+                  antiTrampaActivo = Boolean(data.anti_trampa);
+                  localStorage.setItem('anti_trampa_eq2', antiTrampaActivo);
+                }
+              } else if (data.tipo === 'UPDATE_ANTI_TRAMPA' && data.activo !== undefined) {
+                antiTrampaActivo = Boolean(data.activo);
+                localStorage.setItem('anti_trampa_eq2', antiTrampaActivo);
+              }
+            }
+          } catch (err) {}
+        };
+      } catch (err) {}
+    }
+
+    async function prepararEstadoSorteo() {
+      const esServidorLocal = window.location.protocol.startsWith('http') && !window.location.host.includes('github.io');
+      let ultimaVersionReset = null;
+
+      if (esServidorLocal) {
+        try {
+          const response = await fetch('/api/config');
+          const config = await response.json();
+          if (config.probabilidades) {
+            aplicarProbabilidades(config.probabilidades);
+          }
+          if (config.anti_trampa !== undefined) {
+            antiTrampaActivo = Boolean(config.anti_trampa);
+            localStorage.setItem('anti_trampa_eq2', antiTrampaActivo);
+          }
+          if (config.reset_version) {
+            ultimaVersionReset = String(config.reset_version);
+          }
+        } catch (e) {}
+      } else {
+        // Sincronizar configuración y último reset desde la nube (GitHub Pages / celulares LTE)
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 2500);
+          const response = await fetch(CLOUD_CONFIG_URL + '/json?poll=1&since=all', { signal: controller.signal });
+          clearTimeout(timer);
+          if (response.ok) {
+            const texto = await response.text();
+            const lineas = texto.trim().split('\n').filter(Boolean);
+            for (const linea of lineas) {
+              try {
+                const raw = JSON.parse(linea);
+                if (raw.event === 'message' && raw.message) {
+                  const msg = JSON.parse(raw.message);
+                  if (msg.tipo === 'UPDATE_CONFIG' && msg.schema_version === CONFIG_SCHEMA_VERSION && msg.prob) {
+                    aplicarProbabilidades(msg.prob);
+                    if (msg.anti_trampa !== undefined) {
+                      antiTrampaActivo = Boolean(msg.anti_trampa);
+                      localStorage.setItem('anti_trampa_eq2', antiTrampaActivo);
+                    }
+                  } else if (msg.tipo === 'UPDATE_ANTI_TRAMPA' && msg.activo !== undefined) {
+                    antiTrampaActivo = Boolean(msg.activo);
+                    localStorage.setItem('anti_trampa_eq2', antiTrampaActivo);
+                  } else if (msg.tipo === 'RESET_ESTADISTICAS' && (msg.reset_version || msg.timestamp)) {
+                    ultimaVersionReset = String(msg.reset_version || msg.timestamp);
+                  }
+                }
+              } catch (e) {}
+            }
+          }
+        } catch (e) {}
+        conectarCanalControlNube();
+      }
+
+      if (ultimaVersionReset) {
+        resetVersionActual = ultimaVersionReset;
+        const versionGuardada = localStorage.getItem('coosajo_reset_version_eq2');
+        const tieneResultado = localStorage.getItem('coosajo_resultado_previo_eq2');
+        if (versionGuardada !== resetVersionActual) {
+          if (tieneResultado || versionGuardada) {
+            reiniciarPartida(resetVersionActual);
+          } else {
+            localStorage.setItem('coosajo_reset_version_eq2', resetVersionActual);
+          }
+        }
+      }
+
+      arrancarAutoSorteo();
+    }
 
     // --- AUTO-INICIO INMEDIATO EN CADA ESCANEO (1 SOLO TIRO POR PERSONA) ---
     function arrancarAutoSorteo() {
-      // Si la persona ya tiene un tiro registrado previamente, mostrar su resultado fijo sin volver a tirar
+      // Si la persona ya tiene un tiro registrado en el ciclo actual, mostrar su resultado fijo sin volver a tirar
       const previo = localStorage.getItem('coosajo_resultado_previo_eq2');
-      if (previo) {
+      if (antiTrampaActivo && previo) {
         try {
           const datos = JSON.parse(previo);
-          mostrarResultadoGuardado(datos);
-          return;
-        } catch (e) {}
+          const mismoEsquema = datos.schema_version === CONFIG_SCHEMA_VERSION;
+          const mismoCiclo = !resetVersionActual || String(datos.reset_version || '') === String(resetVersionActual);
+          if (mismoEsquema && mismoCiclo) {
+            mostrarResultadoGuardado(datos);
+            return;
+          } else {
+            // Limpiar resultado obsoleto de versiones o ciclos anteriores
+            localStorage.removeItem('coosajo_resultado_previo_eq2');
+          }
+        } catch (e) {
+          localStorage.removeItem('coosajo_resultado_previo_eq2');
+        }
       }
 
-      // Si es su primera vez, iniciar el giro automáticamente tras 350ms
+      // Si es su primera vez en este ciclo, iniciar el giro automáticamente tras 350ms
       setTimeout(() => {
         iniciarSorteo();
       }, 350);
     }
 
     if (document.readyState === 'loading') {
-      window.addEventListener('DOMContentLoaded', arrancarAutoSorteo);
+      window.addEventListener('DOMContentLoaded', prepararEstadoSorteo);
     } else {
-      arrancarAutoSorteo();
+      prepararEstadoSorteo();
     }
 
     // Permitir también tocar el botón o la pantalla para lanzar si el navegador frenó el autoplay
@@ -894,21 +1024,24 @@
       } catch (e) {}
     }
 
-    // --- LÓGICA DE PROBABILIDAD PONDERADA / LECTURA DE CARA ESCANEADA ---
+    // --- LÓGICA DE PROBABILIDAD PONDERADA (100% AL AZAR CON CRYPTO) ---
     function obtenerResultado() {
-      // 1. Si la cara del dado tiene parámetro en la URL (?resultado= o ?cara=)
-      const params = new URLSearchParams(window.location.search);
-      const paramResultado = (params.get('resultado') || params.get('cara') || params.get('r') || '').toLowerCase();
+      const pr = Math.max(0, Number(prob.premio) || 0);
+      const p = Math.max(0, Number(prob.promocional) || 0);
+      const g = Math.max(0, Number(prob.gracias) || 0);
+      const total = pr + p + g;
+      if (total <= 0) return 'PROMOCIONAL';
 
-      if (paramResultado.includes('premio')) return 'PREMIO';
-      if (paramResultado.includes('promo')) return 'PROMOCIONAL';
-      if (paramResultado.includes('gracias')) return 'GRACIAS POR PARTICIPAR';
-
-      // 2. Si es QR aleatorio digital, aplicar probabilidad ponderada
-      const rand = Math.random() * 100;
-      if (rand < prob.premio) {
+      let valorAleatorio;
+      if (window.crypto && window.crypto.getRandomValues) {
+        valorAleatorio = window.crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
+      } else {
+        valorAleatorio = Math.random();
+      }
+      const rand = valorAleatorio * total;
+      if (rand < pr) {
         return 'PREMIO';
-      } else if (rand < prob.premio + prob.promocional) {
+      } else if (rand < pr + p) {
         return 'PROMOCIONAL';
       } else {
         return 'GRACIAS POR PARTICIPAR';
@@ -991,9 +1124,9 @@
       }
 
       // Guardar estadísticas locales
-      localStorage.setItem('stat_gracias', stats.gracias);
-      localStorage.setItem('stat_promocional', stats.promocional);
-      localStorage.setItem('stat_premio', stats.premio);
+      localStorage.setItem('stat_gracias_eq2', stats.gracias);
+      localStorage.setItem('stat_promocional_eq2', stats.promocional);
+      localStorage.setItem('stat_premio_eq2', stats.premio);
 
       // Notificar al monitor en vivo en pantalla de TV
       notificarVisorResultado(resultado, folio, timestamp);
@@ -1002,12 +1135,23 @@
       const datosPrevios = {
         resultado: resultado,
         folio: folio,
-        timestamp: timestamp
+        timestamp: timestamp,
+        reset_version: resetVersionActual,
+        schema_version: CONFIG_SCHEMA_VERSION
       };
-      localStorage.setItem('coosajo_resultado_previo_eq2', JSON.stringify(datosPrevios));
-
-      // Ocultar botón de tirar (1 solo intento por persona)
-      btn.style.display = 'none';
+      if (antiTrampaActivo) {
+        localStorage.setItem('coosajo_resultado_previo_eq2', JSON.stringify(datosPrevios));
+        if (resetVersionActual) {
+          localStorage.setItem('coosajo_reset_version_eq2', resetVersionActual);
+        }
+        // Ocultar botón de tirar (1 solo intento por persona)
+        btn.style.display = 'none';
+      } else {
+        btn.style.display = 'block';
+        btn.disabled = false;
+        btn.style.opacity = '1';
+        btn.textContent = '🎲 ¡LANZAR DADO!';
+      }
 
       isSpinning = false;
     }
@@ -1047,8 +1191,12 @@
     }
 
     // --- REINICIAR PARTIDA ---
-    function reiniciarPartida() {
+    function reiniciarPartida(resetVersion = null) {
       localStorage.removeItem('coosajo_resultado_previo_eq2');
+      if (resetVersion !== null) {
+        resetVersionActual = String(resetVersion);
+        localStorage.setItem('coosajo_reset_version_eq2', resetVersionActual);
+      }
       const cube = document.getElementById('dice-cube');
       if (cube) {
         cube.classList.remove('rolling');

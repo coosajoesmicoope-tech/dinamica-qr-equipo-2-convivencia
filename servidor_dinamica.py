@@ -23,11 +23,17 @@ app = Flask(__name__, static_folder=BASE_DIR)
 
 dispositivos_unicos = set()
 
+SCHEMA_VERSION = "v3_min_gracias_2026"
+
 estado = {
+    "schema_version": SCHEMA_VERSION,
+    "reset_version": str(time.time_ns()),
+    "anti_trampa": True,
+    "dispositivos": {},
     "probabilidades": {
-        "gracias": 75,
-        "promocional": 18,
-        "premio": 7
+        "gracias": 1,
+        "promocional": 74,
+        "premio": 25
     },
     "estadisticas": {
         "personas_unicas": 0,
@@ -41,6 +47,39 @@ estado = {
 }
 
 suscriptores_visor = []
+ESTADO_ARCHIVO = os.path.join(BASE_DIR, "estado_dinamica.json")
+
+
+def cargar_estado():
+    if not os.path.exists(ESTADO_ARCHIVO):
+        return
+    try:
+        with open(ESTADO_ARCHIVO, "r", encoding="utf-8") as archivo:
+            guardado = json.load(archivo)
+        for clave in ("reset_version", "anti_trampa", "estadisticas", "ultimo_evento", "historial", "dispositivos"):
+            if clave in guardado:
+                estado[clave] = guardado[clave]
+        # Solo conservar probabilidades previas si pertenecen al esquema actual
+        if guardado.get("schema_version") == SCHEMA_VERSION and "probabilidades" in guardado:
+            estado["probabilidades"] = guardado["probabilidades"]
+        else:
+            estado["schema_version"] = SCHEMA_VERSION
+            guardar_estado()
+        dispositivos_unicos.clear()
+        dispositivos_unicos.update(estado["dispositivos"].keys())
+    except Exception:
+        pass
+
+
+def guardar_estado():
+    try:
+        with open(ESTADO_ARCHIVO, "w", encoding="utf-8") as archivo:
+            json.dump(estado, archivo, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
+
+cargar_estado()
 
 
 def obtener_ip_local():
@@ -104,14 +143,35 @@ def static_files(filename):
 def get_config():
     if request.method == "POST":
         data = request.json or {}
-        if "probabilidades" in data:
-            estado["probabilidades"].update(data["probabilidades"])
-        return jsonify({"status": "ok", "probabilidades": estado["probabilidades"]})
+        hubo_cambio = False
+        if "probabilidades" in data and isinstance(data["probabilidades"], dict):
+            estado["probabilidades"].update({
+                k: int(v) for k, v in data["probabilidades"].items()
+                if k in ("gracias", "promocional", "premio")
+            })
+            estado["schema_version"] = SCHEMA_VERSION
+            hubo_cambio = True
+        if "anti_trampa" in data:
+            estado["anti_trampa"] = bool(data["anti_trampa"])
+            hubo_cambio = True
+        if hubo_cambio:
+            guardar_estado()
+        return jsonify({
+            "status": "ok",
+            "probabilidades": estado["probabilidades"],
+            "anti_trampa": estado["anti_trampa"]
+        })
 
     ip = obtener_ip_local()
+    dispositivos = estado.get("dispositivos", {})
+
     return jsonify({
+        "schema_version": estado["schema_version"],
+        "reset_version": estado["reset_version"],
+        "anti_trampa": estado.get("anti_trampa", True),
         "probabilidades": estado["probabilidades"],
         "estadisticas": estado["estadisticas"],
+        "dispositivos": list(dispositivos.values()),
         "ip_local": ip,
         "url_juego": f"http://{ip}:5050/jugar",
         "url_monitor": f"http://{ip}:5050/",
@@ -132,13 +192,21 @@ def reset_estadisticas():
     }
     estado["ultimo_evento"] = None
     estado["historial"] = []
+    estado["dispositivos"] = {}
+    estado["reset_version"] = str(time.time_ns())
+    guardar_estado()
 
     evento = {
         "tipo": "RESET_ESTADISTICAS",
+        "reset_version": estado["reset_version"],
         "timestamp": time.strftime("%H:%M:%S")
     }
     notificar_visores(evento)
-    return jsonify({"status": "ok", "message": "Conteo reseteado a cero"})
+    return jsonify({
+        "status": "ok",
+        "message": "Conteo reseteado a cero",
+        "reset_version": estado["reset_version"]
+    })
 
 
 @app.route("/api/tirada", methods=["POST"])
@@ -153,6 +221,12 @@ def registrar_tirada():
     # Registro de dispositivo único (una persona = un conteo en personas)
     es_persona_nueva = device_id not in dispositivos_unicos
     dispositivos_unicos.add(device_id)
+    estado["dispositivos"][device_id] = {
+        "device_id": device_id,
+        "resultado": resultado,
+        "folio": folio,
+        "timestamp": timestamp
+    }
 
     estado["estadisticas"]["personas_unicas"] = len(dispositivos_unicos)
     estado["estadisticas"]["total_lanzamientos"] += 1
@@ -180,6 +254,7 @@ def registrar_tirada():
     if len(estado["historial"]) > 50:
         estado["historial"].pop()
 
+    guardar_estado()
     notificar_visores(evento)
     return jsonify({"status": "ok", "evento": evento})
 
